@@ -1,0 +1,11 @@
+<Project>
+  <!-- Central package management. Versions checked on 2026-12-24. -->
+
+  <ItemGroup Label="Samples">
+    <PackageVersion Include="DbRelay" Version="0.4.1" />
+    <PackageVersion Include="DbRelay.PostgreSql" Version="0.4.1" />
+    <PackageVersion Include="Dapper" Version="2.1.100" />
+    <PackageVersion Include="Npgsql" Version="11.0.0" />
+  </ItemGroup>
+
+</Project>

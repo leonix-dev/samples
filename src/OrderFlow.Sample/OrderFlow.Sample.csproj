@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OrderFlow.Sample</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DbRelay" />
+    <PackageReference Include="DbRelay.PostgreSql" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      OnceGuard and HookShield are not published on nuget.org yet. The pinned submodules keep the sample buildable.
+      After the first releases, replace these six references with PackageReference entries for
+      Leonix.OnceGuard, Leonix.OnceGuard.PostgreSql and the four Leonix.HookShield packages.
+    -->
+    <ProjectReference Include="..\..\external\hookshield\src\Leonix.HookShield\Leonix.HookShield.csproj" />
+    <ProjectReference Include="..\..\external\hookshield\src\Leonix.HookShield.AspNetCore\Leonix.HookShield.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\external\hookshield\src\Leonix.HookShield.OnceGuard\Leonix.HookShield.OnceGuard.csproj" />
+    <ProjectReference Include="..\..\external\hookshield\src\Leonix.HookShield.DbRelay\Leonix.HookShield.DbRelay.csproj" />
+    <ProjectReference Include="..\..\external\hookshield\external\onceguard\src\Leonix.OnceGuard\Leonix.OnceGuard.csproj" />
+    <ProjectReference Include="..\..\external\hookshield\external\onceguard\src\Leonix.OnceGuard.PostgreSql\Leonix.OnceGuard.PostgreSql.csproj" />
+  </ItemGroup>
+
+</Project>

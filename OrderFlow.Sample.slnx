@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OrderFlow.Sample/OrderFlow.Sample.csproj" />
+  </Folder>
+</Solution>

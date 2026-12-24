@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+
+jobs:
+  build-run:
+    name: Build and run the order flow
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # PostgreSQL holds the business tables, the DbRelay outbox and the OnceGuard keys.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: orderflow_sample
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+
+    env:
+      ConnectionStrings__OrderFlow: "Host=localhost;Port=5432;Username=postgres;Password=postgres;Database=orderflow_sample"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore (includes the NuGet vulnerability audit; warnings are errors)
+        run: dotnet restore OrderFlow.Sample.slnx
+
+      - name: Verify formatting
+        run: dotnet format OrderFlow.Sample.slnx --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build OrderFlow.Sample.slnx -c Release --no-restore
+
+      - name: Run the order flow
+        run: |
+          dotnet run --project src/OrderFlow.Sample -c Release --no-build > sample.log 2>&1 &
+          app_pid=$!
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5071/health > /dev/null; then break; fi
+            sleep 1
+          done
+          echo "GET /health -> $(curl -fsS http://127.0.0.1:5071/health)"
+
+          created=$(curl -fsS -X POST http://127.0.0.1:5071/orders -H 'Content-Type: application/json' -d '{"customer":"Ada","total":42.50}')
+          echo "POST /orders -> $created"
+          id=$(echo "$created" | jq -r .orderId)
+
+          for i in $(seq 1 60); do
+            state=$(curl -fsS "http://127.0.0.1:5071/orders/$id")
+            if [ "$(echo "$state" | jq -r '.fulfillments == 1 and .notifications == 1')" = "true" ]; then break; fi
+            sleep 1
+          done
+          echo "GET /orders/$id -> $state"
+          test "$(echo "$state" | jq -r .fulfillments)" = "1"
+          test "$(echo "$state" | jq -r .notifications)" = "1"
+
+          replay=$(curl -fsS -X POST "http://127.0.0.1:5071/orders/$id/replay-webhook")
+          echo "POST /orders/$id/replay-webhook -> $replay"
+          test "$(echo "$replay" | jq -r .replayStatus)" = "204"
+
+          after=$(curl -fsS "http://127.0.0.1:5071/orders/$id")
+          echo "GET /orders/$id after replay -> $after"
+          test "$(echo "$after" | jq -r .fulfillments)" = "1"
+          test "$(echo "$after" | jq -r .notifications)" = "1"
+
+          echo "GET /outbox/stats -> $(curl -fsS http://127.0.0.1:5071/outbox/stats)"
+
+          kill $app_pid || true
+
+      - name: Show sample log
+        if: always()
+        run: cat sample.log
